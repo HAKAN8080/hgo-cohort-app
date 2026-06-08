@@ -207,7 +207,7 @@ with tab2:
     display_df["HGO (%)"] = display_df["HGO (%)"].apply(lambda x: f"{x:.1%}")
 
     st.dataframe(
-        display_df.style.applymap(color_risk, subset=["Risk"]),
+        display_df.style.map(color_risk, subset=["Risk"]),
         use_container_width=True, height=500,
     )
 
@@ -287,7 +287,7 @@ with tab4:
     for col in ["placebo_degisim", "takip_degisim", "rtm_beklenti", "rtm_net"]:
         display_k[col] = display_k[col].apply(lambda x: f"{x:+.1f} pp")
 
-    st.dataframe(display_k.style.applymap(
+    st.dataframe(display_k.style.map(
         lambda v: "background-color: #EAF7EA; color: #1E8449; font-weight: bold"
         if "D" in str(v) else "", subset=["kohort"]
     ), use_container_width=True)
