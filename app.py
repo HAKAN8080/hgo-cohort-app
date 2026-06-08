@@ -53,19 +53,91 @@ with st.sidebar:
         takip_end = st.date_input("Takip Bitiş", value=datetime(2026, 5, 21))
 
     st.markdown("---")
+
+    # ── KOHORT EŞİKLERİ ──
     st.subheader("🎯 Kohort Eşikleri")
-    hgo_target = st.slider("Hedef HGO (%)", 90, 100, 98) / 100
-    kohort_d = st.slider("D Kohortu üst sınırı (%)", 70, 95, 90) / 100
-    kohort_c = st.slider("C Kohortu üst sınırı (%)", 90, 97, 95) / 100
-    kohort_b = st.slider("B Kohortu üst sınırı (%)", 95, 99, 98) / 100
-    min_routed = st.number_input("Min Rotalanan (atama dönemi)", value=50, step=10)
+    with st.expander("ℹ️ Kohort nedir, nasıl ayarlanır?", expanded=False):
+        st.markdown("""
+**Kohort**, mağazaları atama dönemindeki HGO'ya göre 4 gruba ayırır:
+
+| Grup | Anlam |
+|------|-------|
+| **A** | En iyi — kontrol grubu (≥ Hedef HGO) |
+| **B** | İyi ama hedef altı |
+| **C** | Orta risk |
+| **D** | Kritik — en kötü mağazalar |
+
+**D üst sınırı:** Bu değerin ALTINDA kalan mağazalar D grubuna girer.
+Örnek: %90 seçersen → HGO < %90 olan mağazalar D grubu.
+
+**C üst sınırı:** D ile C arasındaki band. Örnek: %90–%95 arası C grubu.
+
+**B üst sınırı:** C ile B arasındaki band. Bu değerin üzeri A grubu.
+
+**Min Rotalanan:** Çok az sipariş gelen mağazalar analize dahil edilmez — küçük hacimlerde HGO çok oynak olur.
+        """)
+
+    hgo_target = st.slider("Hedef HGO (%)", 90, 100, 98,
+        help="Şirketin HGO hedefi. A grubu bu değerin üzerindeki mağazaları kapsar.") / 100
+    kohort_d = st.slider("D grubu (Kritik) — HGO üst sınırı (%)", 70, 95, 90,
+        help="D = En kötü mağazalar. Bu değerin ALTINDA kalan mağazalar D grubuna girer. Örnek: %90 seçersen HGO < %90 olan mağazalar D (Kritik) grubu olur.") / 100
+    kohort_c = st.slider("C grubu (Orta risk) — HGO üst sınırı (%)", 90, 97, 95,
+        help="C = Orta riskli mağazalar. D eşiği ile bu değer arasındaki mağazalar C grubuna girer. Örnek: HGO %90–%95 arası.") / 100
+    kohort_b = st.slider("B grubu (İyi) — HGO üst sınırı (%)", 95, 99, 98,
+        help="B = Hedef altında ama iyi mağazalar. Bu değerin üzeri A (en iyi) grubu. Bu değerin altı B grubu.") / 100
+    min_routed = st.number_input("Min Rotalanan (atama dönemi)", value=50, step=10,
+        help="Atama döneminde bu adetten az sipariş gelen mağazalar kohort dışı bırakılır.")
+
+    st.markdown(f"""
+    <div style='background:#F4F6F9;padding:8px 10px;border-radius:6px;font-size:12px;line-height:1.9;margin-top:4px'>
+    <b>Mevcut Kohort Yapısı:</b><br>
+    🟢 A &nbsp;≥ %{kohort_b*100:.0f} &nbsp;·&nbsp;
+    🔵 B &nbsp;%{kohort_c*100:.0f}–{kohort_b*100:.0f} &nbsp;·&nbsp;
+    🟠 C &nbsp;%{kohort_d*100:.0f}–{kohort_c*100:.0f} &nbsp;·&nbsp;
+    🔴 D &nbsp;&lt; %{kohort_d*100:.0f}
+    </div>
+    """, unsafe_allow_html=True)
 
     st.markdown("---")
+
+    # ── RİSK EŞİKLERİ ──
     st.subheader("🔴 Risk Eşikleri")
-    risk_kritik_hgo = st.slider("Kritik: HGO üst sınırı (%)", 80, 95, 90) / 100
-    risk_kritik_gap = st.number_input("Kritik: Min Gap adedi", value=100, step=10)
-    risk_yuksek_hgo = st.slider("Yüksek: HGO üst sınırı (%)", 90, 97, 95) / 100
-    risk_yuksek_gap = st.number_input("Yüksek: Min Gap adedi", value=150, step=10)
+    with st.expander("ℹ️ Risk seviyeleri nasıl belirlenir?", expanded=False):
+        st.markdown("""
+Risk etiketi **HGO + Gap adedi** birlikte değerlendirilerek atanır.
+Sadece HGO düşük ama hacim küçük bir mağaza otomatik Kritik çıkmaz.
+
+| Seviye | Kural | Ne yapılır? |
+|--------|-------|-------------|
+| 🔴 **Kritik** | HGO < eşik **VE** Gap ≥ min | Hemen müdahale |
+| 🟠 **Yüksek** | HGO < eşik **VEYA** Gap ≥ min | 7 gün içinde aksiyon |
+| 🟡 **Orta** | HGO < %98 veya Gap ≥ 75 | Haftalık takip |
+| 🟢 **İzle** | Diğerleri | Rutin takip |
+
+**Kritik HGO eşiği:** Düşürürsen daha az mağaza Kritik çıkar. Artırırsan daha fazla.
+
+**Kritik Min Gap:** Gap bu değerin altındaysa, HGO ne kadar kötü olursa olsun Kritik değil.
+Operasyon ekibinin kapasitesine göre ayarla.
+        """)
+
+    risk_kritik_hgo = st.slider("Kritik: HGO üst sınırı (%)", 80, 95, 90,
+        help="HGO bu değerin altındaki mağazalar Kritik adayı. Gap koşuluyla birlikte değerlendirilir.") / 100
+    risk_kritik_gap = st.number_input("Kritik: Min Gap adedi", value=100, step=10,
+        help="Kritik etiket için gereken minimum gap adedi. Gap bu değerin altındaysa Kritik değil.")
+    risk_yuksek_hgo = st.slider("Yüksek: HGO üst sınırı (%)", 90, 97, 95,
+        help="HGO bu değerin altındaki mağazalar (Kritik olmayan) Yüksek riskli sayılır.") / 100
+    risk_yuksek_gap = st.number_input("Yüksek: Min Gap adedi", value=150, step=10,
+        help="Bu değerin üzerinde gap olan mağazalar Yüksek riske girer (HGO'dan bağımsız).")
+
+    st.markdown(f"""
+    <div style='background:#FFF8E7;padding:8px 10px;border-radius:6px;font-size:12px;line-height:1.9;margin-top:4px'>
+    <b>Mevcut Risk Kuralları:</b><br>
+    🔴 Kritik: HGO &lt; %{risk_kritik_hgo*100:.0f} <b>VE</b> Gap ≥ {risk_kritik_gap:.0f}<br>
+    🟠 Yüksek: HGO &lt; %{risk_yuksek_hgo*100:.0f} <b>VEYA</b> Gap ≥ {risk_yuksek_gap:.0f}<br>
+    🟡 Orta &nbsp;: HGO &lt; %98 veya Gap ≥ 75<br>
+    🟢 İzle &nbsp;: Diğerleri
+    </div>
+    """, unsafe_allow_html=True)
 
 # ── ANA İÇERİK ───────────────────────────────────────────────────
 st.title("📦 HGO Kohort Analiz Paneli")
@@ -160,19 +232,19 @@ with tab1:
         xaxis=dict(tickangle=-45),
         margin=dict(b=120),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width='stretch')
 
     # Hafta içi / sonu
     st.markdown('<div class="section-header">📅 Hafta İçi / Hafta Sonu Karşılaştırması</div>', unsafe_allow_html=True)
     wd = results["weekday_summary"]
     wc1, wc2 = st.columns(2)
     wc1.dataframe(wd.style.format({"HGO": "{:.1%}", "Gap Payı": "{:.1%}", "Rota Payı": "{:.1%}",
-                                    "Ort. Günlük Gap": "{:.0f}"}), use_container_width=True)
+                                    "Ort. Günlük Gap": "{:.0f}"}), width='stretch')
     wc2.plotly_chart(
         px.bar(wd.reset_index(), x="Gün Tipi", y="Gap Payı",
                color="Gün Tipi", color_discrete_map={"Hafta İçi": "#1A2B4A", "Hafta Sonu": "#D4AF37"},
                title="Gap Payı Dağılımı"),
-        use_container_width=True
+        width='stretch'
     )
 
 # ════════════════════════════════════════════════════════════════
@@ -208,7 +280,7 @@ with tab2:
 
     st.dataframe(
         display_df.style.map(color_risk, subset=["Risk"]),
-        use_container_width=True, height=500,
+        width='stretch', height=500,
     )
 
     st.caption(f"Toplam {len(filtered)} mağaza gösteriliyor. Toplam {len(risk_df)} mağaza.")
@@ -227,7 +299,7 @@ with tab2:
     )
     fig2.add_hline(y=hgo_target, line_dash="dash", line_color="red",
                    annotation_text=f"Hedef {hgo_target:.0%}")
-    st.plotly_chart(fig2, use_container_width=True)
+    st.plotly_chart(fig2, width='stretch')
 
 # ════════════════════════════════════════════════════════════════
 # TAB 3 — HAFTALIK TREND
@@ -253,12 +325,12 @@ with tab3:
         yaxis2=dict(title="Gap Adedi", overlaying="y", side="right"),
         legend=dict(orientation="h"),
     )
-    st.plotly_chart(fig3, use_container_width=True)
+    st.plotly_chart(fig3, width='stretch')
 
     st.dataframe(
         weekly.style.format({"hgo": "{:.1%}", "gap": "{:,.0f}",
                               "rotalanan": "{:,.0f}", "kargolanan": "{:,.0f}"}),
-        use_container_width=True,
+        width='stretch',
     )
 
     # Günlük HGO heatmap
@@ -270,7 +342,7 @@ with tab3:
                   labels={"tarih": "Tarih", "hgo": "HGO"},
                   height=300)
     fig4.add_hline(y=hgo_target, line_dash="dash", line_color="red")
-    st.plotly_chart(fig4, use_container_width=True)
+    st.plotly_chart(fig4, width='stretch')
 
 # ════════════════════════════════════════════════════════════════
 # TAB 4 — KOHORT ANALİZİ
@@ -290,7 +362,7 @@ with tab4:
     st.dataframe(display_k.style.map(
         lambda v: "background-color: #EAF7EA; color: #1E8449; font-weight: bold"
         if "D" in str(v) else "", subset=["kohort"]
-    ), use_container_width=True)
+    ), width='stretch')
 
     st.info("""
     **RTM (Ortalamaya Geri Dönüş) Düzeltmesi:**
@@ -314,7 +386,7 @@ with tab4:
         height=400, yaxis=dict(tickformat=".0%", title="HGO"),
         xaxis=dict(title="Tarih"),
     )
-    st.plotly_chart(fig5, use_container_width=True)
+    st.plotly_chart(fig5, width='stretch')
 
     # D Kohortu detay
     st.markdown('<div class="section-header">🔴 D Kohortu Mağaza Detayı (<{:.0%} HGO)</div>'.format(kohort_d),
@@ -323,7 +395,7 @@ with tab4:
     st.dataframe(d_stores.style.format({
         "atama_hgo": "{:.1%}", "takip_hgo": "{:.1%}",
         "brut_degisim": "{:+.1f} pp", "rtm_net": "{:+.1f} pp"
-    }), use_container_width=True)
+    }), width='stretch')
 
 # ════════════════════════════════════════════════════════════════
 # TAB 5 — İNDİR
@@ -353,4 +425,4 @@ with tab5:
     st.markdown("---")
     st.markdown('<div class="section-header">🔍 Ham Veri Önizleme</div>', unsafe_allow_html=True)
     selected_sheet = st.selectbox("Sekme Seç", list(data.keys()))
-    st.dataframe(data[selected_sheet].head(20), use_container_width=True)
+    st.dataframe(data[selected_sheet].head(20), width='stretch')
